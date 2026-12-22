@@ -1,0 +1,643 @@
+{
+  "name": "Freebie Delivery Check",
+  "active": false,
+  "nodes": [
+    {
+      "id": "d3a6f5a2-02aa-4ac9-91a0-000000000001",
+      "name": "Delivery Check Form",
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.4,
+      "position": [
+        0,
+        300
+      ],
+      "parameters": {
+        "authentication": "n8nUserAuth",
+        "requireExecuteAccess": true,
+        "formTitle": "Freebie Delivery Check",
+        "formDescription": "First, sign up manually on your own page using fictional details and a test inbox you control. This check does not submit the signup form or send email.",
+        "formFields": {
+          "values": [
+            {
+              "fieldName": "landingUrl",
+              "fieldLabel": "Landing page URL",
+              "fieldType": "text",
+              "requiredField": true,
+              "placeholder": "https://example.com/free-guide"
+            },
+            {
+              "fieldName": "registrationUrl",
+              "fieldLabel": "Signup page URL (repeat the landing URL for an embedded form)",
+              "fieldType": "text",
+              "requiredField": true,
+              "placeholder": "https://example.com/signup"
+            },
+            {
+              "fieldName": "resourceUrl",
+              "fieldLabel": "Expected freebie URL",
+              "fieldType": "text",
+              "requiredField": true,
+              "placeholder": "https://example.com/guide.pdf"
+            },
+            {
+              "fieldName": "testEmail",
+              "fieldLabel": "Authorized test email address",
+              "fieldType": "email",
+              "requiredField": true,
+              "placeholder": "test@example.com"
+            },
+            {
+              "fieldName": "expectedSubject",
+              "fieldLabel": "Distinctive delivery email subject phrase",
+              "fieldType": "text",
+              "requiredField": true,
+              "placeholder": "Your free guide"
+            },
+            {
+              "fieldName": "submittedAt",
+              "fieldLabel": "Signup time with time zone",
+              "fieldType": "text",
+              "requiredField": true,
+              "placeholder": "2026-12-14T16:30:00+03:00"
+            }
+          ]
+        },
+        "responseMode": "lastNode",
+        "options": {
+          "appendAttribution": false,
+          "buttonLabel": "Check delivery"
+        }
+      }
+    },
+    {
+      "id": "d3a6f5a2-02aa-4ac9-91a0-000000000002",
+      "name": "Validate Test Inputs",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        300
+      ],
+      "parameters": {
+        "jsCode": "const d=$input.first()?.json??{};\nconst errors=[];\nconst safePublicHttps=raw=>{try{if(typeof raw!=='string'||raw.length>2000)return false;const u=new URL(raw.trim()),h=u.hostname.toLowerCase().replace(/\\.$/,'');if(u.protocol!=='https:'||u.username||u.password||!h||h==='localhost'||h.endsWith('.localhost')||h.endsWith('.local')||h.endsWith('.internal')||h.endsWith('.test')||h.endsWith('.invalid'))return false;if(/^(?:\\d{1,3}\\.){3}\\d{1,3}$/.test(h)||h.includes(':')||!h.includes('.'))return false;return true}catch{return false}};\nconst landingUrl=String(d.landingUrl??'').trim(),registrationUrl=String(d.registrationUrl??'').trim(),resourceUrl=String(d.resourceUrl??'').trim(),testEmail=String(d.testEmail??'').trim().toLowerCase(),expectedSubject=String(d.expectedSubject??'').trim(),submittedAt=String(d.submittedAt??'').trim();\nif(!safePublicHttps(landingUrl))errors.push('Enter a public HTTPS landing page URL.');\nif(!safePublicHttps(registrationUrl))errors.push('Enter a public HTTPS signup URL.');\nif(!safePublicHttps(resourceUrl))errors.push('Enter a public HTTPS freebie URL.');\nif(!/^[a-z0-9.!#$%&'*+/=?^_{}~-]+@[a-z0-9-]+(?:\\.[a-z0-9-]+)+$/i.test(testEmail))errors.push('Enter an authorized test email address.');\nif(expectedSubject.length<3||expectedSubject.length>120||/[\\r\\n]/.test(expectedSubject))errors.push('Enter a subject phrase of 3 to 120 characters on one line.');\nconst time=Date.parse(submittedAt);if(!/^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(?::\\d{2})?(?:Z|[+-]\\d{2}:\\d{2})$/.test(submittedAt)||!Number.isFinite(time))errors.push('Provide an ISO signup timestamp with a time zone.');else if(time>Date.now()+300000||time<Date.now()-7*86400000)errors.push('Use a signup time within the last seven days.');\nif(errors.length)return [{json:{ok:false,errors}}];\nconst escaped=expectedSubject.replace(/\\\\/g,'\\\\\\\\').replace(/\"/g,'\\\\\"');const after=Math.floor(time/1000);const query='after:'+after+' to:'+testEmail+' subject:\"'+escaped+'\"';\nconst gmailSearchUrl='https://gmail.googleapis.com/gmail/v1/users/me/messages?q='+encodeURIComponent(query)+'&maxResults=10';\nreturn [{json:{ok:true,landingUrl,registrationUrl,resourceUrl,testEmail,expectedSubject,submittedAt,gmailSearchUrl}}];"
+      }
+    },
+    {
+      "id": "d3a6f5a2-02aa-4ac9-91a0-000000000003",
+      "name": "Valid Inputs?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        440,
+        300
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "d3a6f5a2-02aa-4ac9-91a0-000000000031",
+              "leftValue": "={{ $json.ok }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "d3a6f5a2-02aa-4ac9-91a0-000000000004",
+      "name": "Check Landing Page",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        680,
+        180
+      ],
+      "parameters": {
+        "method": "HEAD",
+        "url": "={{ $(\"Validate Test Inputs\").first().json.landingUrl }}",
+        "options": {
+          "timeout": 12000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true,
+              "responseFormat": "text"
+            }
+          },
+          "redirect": {
+            "redirect": {
+              "followRedirects": true,
+              "maxRedirects": 5
+            }
+          }
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 1500,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "d3a6f5a2-02aa-4ac9-91a0-000000000005",
+      "name": "Check Signup Page",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        900,
+        180
+      ],
+      "parameters": {
+        "method": "HEAD",
+        "url": "={{ $(\"Validate Test Inputs\").first().json.registrationUrl }}",
+        "options": {
+          "timeout": 12000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true,
+              "responseFormat": "text"
+            }
+          },
+          "redirect": {
+            "redirect": {
+              "followRedirects": true,
+              "maxRedirects": 5
+            }
+          }
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 1500,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "d3a6f5a2-02aa-4ac9-91a0-000000000006",
+      "name": "Check Freebie Link",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1120,
+        180
+      ],
+      "parameters": {
+        "method": "HEAD",
+        "url": "={{ $(\"Validate Test Inputs\").first().json.resourceUrl }}",
+        "options": {
+          "timeout": 12000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true,
+              "responseFormat": "text"
+            }
+          },
+          "redirect": {
+            "redirect": {
+              "followRedirects": true,
+              "maxRedirects": 5
+            }
+          }
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 1500,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "d3a6f5a2-02aa-4ac9-91a0-000000000007",
+      "name": "Search Gmail",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1340,
+        180
+      ],
+      "parameters": {
+        "url": "={{ $(\"Validate Test Inputs\").first().json.gmailSearchUrl }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "gmailOAuth2",
+        "options": {
+          "timeout": 12000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true,
+              "responseFormat": "json"
+            }
+          }
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 1500,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "d3a6f5a2-02aa-4ac9-91a0-000000000008",
+      "name": "Select Delivery Email",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1560,
+        180
+      ],
+      "parameters": {
+        "jsCode": "const d=$input.first()?.json??{};const status=d.statusCode??null;const messages=Array.isArray(d.body?.messages)?d.body.messages:[];if(status!==200)return [{json:{mailStatus:status,mailMessages:[],messageId:null}}];return [{json:{mailStatus:200,mailMessages:messages,messageId:messages.length===1?String(messages[0].id??''):null}}];"
+      }
+    },
+    {
+      "id": "d3a6f5a2-02aa-4ac9-91a0-000000000009",
+      "name": "Exactly One Match?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1780,
+        180
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "d3a6f5a2-02aa-4ac9-91a0-000000000091",
+              "leftValue": "={{ $json.messageId }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "d3a6f5a2-02aa-4ac9-91a0-000000000010",
+      "name": "Read Delivery Email",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        2000,
+        80
+      ],
+      "parameters": {
+        "url": "={{ 'https://gmail.googleapis.com/gmail/v1/users/me/messages/' + encodeURIComponent($json.messageId) + '?format=full' }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "gmailOAuth2",
+        "options": {
+          "timeout": 12000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true,
+              "responseFormat": "json"
+            }
+          }
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 1500,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "d3a6f5a2-02aa-4ac9-91a0-000000000011",
+      "name": "Extract Email Evidence",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2220,
+        80
+      ],
+      "parameters": {
+        "jsCode": "const d=$input.first()?.json??{};const s=$('Select Delivery Email').first().json;const msg=d.body?.payload?d.body:null;const headers=Array.isArray(msg?.payload?.headers)?msg.payload.headers:[];const get=n=>headers.find(h=>String(h.name??'').toLowerCase()===n)?.value??'';const decode=x=>{if(typeof x!=='string')return '';try{return Buffer.from(x.replace(/-/g,'+').replace(/_/g,'/'),'base64').toString('utf8')}catch{return ''}};const walk=p=>{if(!p||typeof p!=='object')return '';let out='';if(p.body?.data)out+=decode(p.body.data);if(Array.isArray(p.parts))out+=p.parts.map(walk).join('\\n');return out};const status=d.statusCode??null;return [{json:{mailStatus:status,mailMessages:s.mailMessages,mailHeaders:msg?{to:get('to'),subject:get('subject')}:null,mailBody:msg?walk(msg.payload):'',mailReadStatus:status}}];"
+      }
+    },
+    {
+      "id": "d3a6f5a2-02aa-4ac9-91a0-000000000012",
+      "name": "Prepare Search Result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2000,
+        280
+      ],
+      "parameters": {
+        "jsCode": "const s=$('Select Delivery Email').first().json;return [{json:{mailStatus:s.mailStatus,mailMessages:s.mailMessages,mailHeaders:null,mailBody:''}}];"
+      }
+    },
+    {
+      "id": "d3a6f5a2-02aa-4ac9-91a0-000000000013",
+      "name": "Evaluate Delivery",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2440,
+        180
+      ],
+      "parameters": {
+        "jsCode": "'use strict';\n\nconst EMAIL_RE = /^[a-z0-9.!#$%&'*+/=?^_{}~-]+@[a-z0-9-]+(?:\\.[a-z0-9-]+)+$/i;\n\nfunction safePublicHttps(raw) {\n  if (typeof raw !== 'string' || raw.length > 2000) return false;\n  try {\n    const url = new URL(raw.trim());\n    const host = url.hostname.toLowerCase().replace(/\\.$/, '');\n    if (url.protocol !== 'https:' || url.username || url.password || !host || host === 'localhost') return false;\n    if (host.endsWith('.localhost') || host.endsWith('.local') || host.endsWith('.internal') || host.endsWith('.test') || host.endsWith('.invalid')) return false;\n    if (/^(?:\\d{1,3}\\.){3}\\d{1,3}$/.test(host) || host.includes(':')) return false;\n    return host.includes('.') && !host.startsWith('.') && !host.endsWith('.');\n  } catch { return false; }\n}\n\nfunction validateInput(input, now = Date.now()) {\n  const errors = [];\n  if (!input || typeof input !== 'object' || Array.isArray(input)) return {ok:false,errors:['Invalid test data.']};\n  const landingUrl = String(input.landingUrl ?? '').trim();\n  const registrationUrl = String(input.registrationUrl ?? '').trim();\n  const resourceUrl = String(input.resourceUrl ?? '').trim();\n  const testEmail = String(input.testEmail ?? '').trim().toLowerCase();\n  const expectedSubject = String(input.expectedSubject ?? '').trim();\n  const submittedAt = String(input.submittedAt ?? '').trim();\n  if (!safePublicHttps(landingUrl)) errors.push('Enter a public HTTPS landing page URL.');\n  if (!safePublicHttps(registrationUrl)) errors.push('Enter a public HTTPS signup URL.');\n  if (!safePublicHttps(resourceUrl)) errors.push('Enter a public HTTPS freebie URL.');\n  if (!EMAIL_RE.test(testEmail)) errors.push('Enter an authorized test email address.');\n  if (expectedSubject.length < 3 || expectedSubject.length > 120 || /[\\r\\n]/.test(expectedSubject)) errors.push('Enter a subject phrase of 3 to 120 characters on one line.');\n  const parsed = Date.parse(submittedAt);\n  if (!/^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(?::\\d{2})?(?:Z|[+-]\\d{2}:\\d{2})$/.test(submittedAt) || !Number.isFinite(parsed)) {\n    errors.push('Provide an ISO signup timestamp with a time zone.');\n  } else if (parsed > now + 5 * 60_000 || parsed < now - 7 * 24 * 60 * 60_000) {\n    errors.push('Use a signup time within the last seven days.');\n  }\n  return errors.length ? {ok:false,errors} : {ok:true,value:{landingUrl,registrationUrl,resourceUrl,testEmail,expectedSubject,submittedAt}};\n}\n\nfunction classifyHttp(status) {\n  if (Number.isInteger(status) && status >= 200 && status < 300) return 'accessible';\n  if (Number.isInteger(status) && status >= 300 && status < 400 || status === 405 || status === 501) return 'manual_check';\n  if (status === 401 || status === 403 || status === 404 || status === 410) return 'inaccessible';\n  if (Number.isInteger(status) && status >= 400) return 'http_error';\n  return 'unknown';\n}\n\nfunction normalizeLink(raw) {\n  try {\n    const u = new URL(raw);\n    return {origin:u.origin.toLowerCase(),path:u.pathname.replace(/\\/$/, '') || '/',host:u.hostname.toLowerCase()};\n  } catch { return null; }\n}\n\nfunction findLinksMatch(bodyText, expectedUrl) {\n  const expected = normalizeLink(expectedUrl);\n  if (!expected) return false;\n  const candidates = String(bodyText ?? '').match(/https?:\\/\\/[^\\s<>\"')\\]]+/gi) ?? [];\n  return candidates.some(candidate => {\n    const actual = normalizeLink(candidate.replace(/[.,!?;:]+$/, ''));\n    return actual && actual.origin === expected.origin && actual.path === expected.path;\n  });\n}\n\nfunction evaluate({landingStatus,registrationStatus,resourceStatus,resourceType,mailStatus,mailMessages,mailHeaders,mailBody,resourceUrl,testEmail,expectedSubject}) {\n  const issues = [];\n  const checks = [];\n  const addCheck = (name,status) => {\n    const result = classifyHttp(status);\n    checks.push({name,status:Number.isInteger(status)?status:null,result});\n    if (result === 'inaccessible') issues.push({code:name+'_inaccessible',message:'Could not access '+name+' or the URL is not public.'});\n    else if (result === 'http_error') issues.push({code:name+'_http_error',message:'The '+name+' returned an unsuccessful HTTP response ('+status+').'});\n    else if (result === 'unknown') issues.push({code:name+'_unknown',message:'No clear response for '+name+'.'});\n  };\n  addCheck('landing page',landingStatus);\n  addCheck('signup page',registrationStatus);\n  addCheck('freebie link',resourceStatus);\n  if (checks.some(x=>x.result==='manual_check')) issues.push({code:'head_unsupported',message:'Check the URL in a browser. The HEAD response was inconclusive.'});\n  if (resourceType && /text\\/html/i.test(resourceType)) issues.push({code:'resource_is_html',message:'The resource returned HTML. Check for a login screen or preview page.'});\n  if (mailStatus !== 200) {\n    issues.push({code:'mail_search_failed',message:'Could not search Gmail. Check the connected account and permissions.'});\n  } else if (!Array.isArray(mailMessages) || mailMessages.length === 0) {\n    issues.push({code:'delivery_not_found',message:'No delivery message was found after signup.'});\n  } else if (mailMessages.length !== 1) {\n    issues.push({code:'delivery_ambiguous',message:'Multiple emails matched. Narrow the subject or signup time.'});\n  } else {\n    const toAddresses = String(mailHeaders?.to ?? '').match(/[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9-]+(?:\\.[a-z0-9-]+)+/gi) ?? [];\n    const to = toAddresses.length === 1 ? toAddresses[0].toLowerCase() : '';\n    const subject = String(mailHeaders?.subject ?? '');\n    if (to !== String(testEmail ?? '').trim().toLowerCase()) issues.push({code:'recipient_mismatch',message:'The recipient differs from the test address.'});\n    if (!subject.toLowerCase().includes(String(expectedSubject ?? '').toLowerCase())) issues.push({code:'subject_mismatch',message:'The subject does not contain the expected phrase.'});\n    if (!findLinksMatch(mailBody,resourceUrl)) issues.push({code:'resource_link_missing',message:'The expected link was missing. Check tracking links manually.'});\n  }\n  const needsManual = issues.some(x=>x.code==='head_unsupported'||x.code==='resource_is_html'||x.code==='resource_link_missing');\n  const state = issues.length ? (needsManual && issues.every(x=>['head_unsupported','resource_is_html','resource_link_missing'].includes(x.code)) ? 'manual_review' : 'needs_attention') : 'passed';\n  return {state,checks,issues,message:state==='passed'?'The URLs, delivery email and freebie link passed the checks.':'Review the findings below. A technical check cannot confirm the entire user experience.'};\n}\n\nfunction escapeHtml(value) {\n  return String(value ?? '').replace(/[&<>\"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;',\"'\":'&#39;'}[c]));\n}\n\n\nconst safe=(node)=>{try{return $(node).first().json}catch{return {}}};const cfg=safe('Validate Test Inputs');const landing=safe('Check Landing Page'),registration=safe('Check Signup Page'),resource=safe('Check Freebie Link'),mail=$input.first()?.json??{};const result=evaluate({landingStatus:landing.statusCode,registrationStatus:registration.statusCode,resourceStatus:resource.statusCode,resourceType:resource.headers?.['content-type']??resource.headers?.['Content-Type']??'',mailStatus:mail.mailStatus,mailMessages:mail.mailMessages,mailHeaders:mail.mailHeaders,mailBody:mail.mailBody,resourceUrl:cfg.resourceUrl,testEmail:cfg.testEmail,expectedSubject:cfg.expectedSubject});const esc=escapeHtml;const items=result.checks.map(x=>'<li><b>'+esc(x.name)+'</b>: '+esc(x.status??'unavailable')+' — '+esc(x.result)+'</li>').join('');const issues=result.issues.map(x=>'<li>'+esc(x.message)+'</li>').join('');const html='<main lang=\"en\" dir=\"ltr\" style=\"font-family:system-ui;max-width:760px;margin:24px auto;line-height:1.8\"><h1>Freebie delivery report</h1><p><b>Status: '+esc(result.state)+'</b></p><p>'+esc(result.message)+'</p><h2>URL checks</h2><ul>'+items+'</ul>'+(issues?'<h2>Follow-up</h2><ul>'+issues+'</ul>':'')+'The expected link was missing. Check tracking links manually.';return [{json:{state:result.state,checks:result.checks,issues:result.issues,html}}];"
+      }
+    },
+    {
+      "id": "d3a6f5a2-02aa-4ac9-91a0-000000000014",
+      "name": "Show Input Errors",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        680,
+        500
+      ],
+      "parameters": {
+        "jsCode": "const esc=s=>String(s??'').replace(/[&<>\"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;',\"'\":'&#39;'}[c]));const e=$input.first()?.json??{};const items=(e.errors??[]).map(x=>'<li>'+esc(x)+'</li>').join('');return [{json:{html:'<main lang=\"en\" dir=\"ltr\" style=\"font-family:system-ui;max-width:720px;margin:24px auto;line-height:1.8\"><h1>Check your inputs</h1><ul>'+items+'</ul></main>'}}];"
+      }
+    },
+    {
+      "id": "d3a6f5a2-02aa-4ac9-91a0-000000000015",
+      "name": "Show Connection Error",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1120,
+        600
+      ],
+      "parameters": {
+        "jsCode": "return [{json:{html:'<main lang=\"en\" dir=\"ltr\" style=\"font-family:system-ui;max-width:720px;margin:24px auto;line-height:1.8\"><h1>Delivery check interrupted</h1><p>No signup or email was sent by this workflow. Check Gmail permissions and network access before retrying.</p></main>'}}];"
+      }
+    },
+    {
+      "id": "d3a6f5a2-02aa-4ac9-91a0-000000000016",
+      "name": "Display Report",
+      "type": "n8n-nodes-base.form",
+      "typeVersion": 2.5,
+      "position": [
+        2700,
+        300
+      ],
+      "parameters": {
+        "operation": "completion",
+        "respondWith": "showText",
+        "responseText": "={{ $json.html }}"
+      }
+    },
+    {
+      "id": "d3a6f5a2-02aa-4ac9-91a0-000000000017",
+      "name": "Testing Guide",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        -220
+      ],
+      "parameters": {
+        "width": 1050,
+        "height": 260,
+        "content": "## Test a freebie delivery\n1. Keep this form internal. Use a test inbox and fictional signup details.\n2. Connect Gmail OAuth2 in Search Gmail and Read Delivery Email.\n3. Sign up manually and note the time with its UTC offset.\n4. Submit the check after delivery. The workflow checks three URLs and looks for one email.\n5. Verify the file and any tracking links manually. This check does not send email or submit the signup form."
+      }
+    }
+  ],
+  "connections": {
+    "Delivery Check Form": {
+      "main": [
+        [
+          {
+            "node": "Validate Test Inputs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate Test Inputs": {
+      "main": [
+        [
+          {
+            "node": "Valid Inputs?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Valid Inputs?": {
+      "main": [
+        [
+          {
+            "node": "Check Landing Page",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Show Input Errors",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Landing Page": {
+      "main": [
+        [
+          {
+            "node": "Check Signup Page",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Show Connection Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Signup Page": {
+      "main": [
+        [
+          {
+            "node": "Check Freebie Link",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Show Connection Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Freebie Link": {
+      "main": [
+        [
+          {
+            "node": "Search Gmail",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Show Connection Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Search Gmail": {
+      "main": [
+        [
+          {
+            "node": "Select Delivery Email",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Show Connection Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Select Delivery Email": {
+      "main": [
+        [
+          {
+            "node": "Exactly One Match?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Exactly One Match?": {
+      "main": [
+        [
+          {
+            "node": "Read Delivery Email",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Prepare Search Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Delivery Email": {
+      "main": [
+        [
+          {
+            "node": "Extract Email Evidence",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Show Connection Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Email Evidence": {
+      "main": [
+        [
+          {
+            "node": "Evaluate Delivery",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Search Result": {
+      "main": [
+        [
+          {
+            "node": "Evaluate Delivery",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Evaluate Delivery": {
+      "main": [
+        [
+          {
+            "node": "Display Report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Show Input Errors": {
+      "main": [
+        [
+          {
+            "node": "Display Report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Show Connection Error": {
+      "main": [
+        [
+          {
+            "node": "Display Report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": false,
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "none"
+  }
+}
