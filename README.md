@@ -4,7 +4,7 @@ A signup page can work perfectly while its delivery email points to last month's
 
 ## Workflow screenshot
 
-![Original Arabic workflow in the n8n editor](1.jpg)
+![Lead Collector & Organizer Workflow](1.png)
 
 > **Note:** The screenshot shows the original Arabic workflow. The downloadable workflow is fully translated into English.
 
